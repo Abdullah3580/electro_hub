@@ -145,6 +145,37 @@ export const SETTING_DEFS: SettingDef[] = [
   },
 
   // delivery ----------------------------------------------------------------
+    {
+    key: 'delivery.steadfast_enabled',
+    group: 'delivery',
+    label: 'Enable Steadfast Courier',
+    help: 'Allow orders to be delivered through Steadfast.',
+    type: 'boolean',
+    default: true,
+    roles: ['owner', 'admin'],
+  },
+  {
+    key: 'delivery.own_rider_enabled',
+    group: 'delivery',
+    label: 'Enable Own Rider Delivery',
+    help: 'Allow orders to be delivered by your own riders.',
+    type: 'boolean',
+    default: true,
+    roles: ['owner', 'admin'],
+  },
+  {
+    key: 'delivery.default_method',
+    group: 'delivery',
+    label: 'Default delivery method',
+    help: 'Used when both delivery methods are enabled.',
+    type: 'select',
+    options: [
+      { value: 'steadfast', label: 'Steadfast Courier' },
+      { value: 'rider', label: 'Own Rider' },
+    ],
+    default: 'steadfast',
+    roles: ['owner', 'admin'],
+  },
   {
     key: 'delivery.default_zone_fallback',
     group: 'delivery',

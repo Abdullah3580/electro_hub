@@ -1,9 +1,8 @@
-import Link from 'next/link'
+﻿import Link from 'next/link'
 import { BarChart3 } from 'lucide-react'
 
 import { requireOrg } from '@/lib/auth'
 import { getServerClient } from '@/lib/supabase/server'
-import { formatCompact } from '@/lib/money'
 import { truncate } from '@/lib/utils'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -42,7 +41,7 @@ export async function TopProductsWidget() {
       .slice(0, 5)
       .map(([label, value]) => ({ label: truncate(label, 8), value }))
   } catch {
-    // placeholder-env safety — empty on failure
+    // placeholder-env safety â€” empty on failure
   }
 
   return (
@@ -57,9 +56,10 @@ export async function TopProductsWidget() {
         {top5.length === 0 ? (
           <EmptyState icon={BarChart3} title="No sales yet" className="py-8" />
         ) : (
-          <MiniBarChart data={top5} height={120} formatValue={(value) => formatCompact(value, { symbol: true })} />
+          <MiniBarChart data={top5} height={120} valueFormat="compact-money" />
         )}
       </CardContent>
     </Card>
   )
 }
+

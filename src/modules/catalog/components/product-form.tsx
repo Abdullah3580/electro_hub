@@ -26,27 +26,11 @@ import type { Product, ProductImage, ProductVariant } from '@/types/db'
 
 import { createProduct, deleteProduct, saveImages, saveVariants, updateProduct } from '../actions'
 import { productFormSchema, type ProductActionInput, type ProductFormValues } from '../schemas'
+import type { CategoryOption } from './category-options'
 import { ImageGallery, fromImageRow, toImageRow, type ImageRow } from './image-gallery'
 import { VariantEditor, fromVariantRow, newVariantRow, toVariantRow, type VariantRow } from './variant-editor'
 
-export interface CategoryOption {
-  id: string
-  name: string
-  parentName: string | null
-}
 
-/** Shared by products/new and products/[id] pages — flattens org categories
- *  (one level of nesting) into "Parent / Child" select options. */
-export function toCategoryOptions(
-  rows: { id: string; name: string; parent_id: string | null }[],
-): CategoryOption[] {
-  const byId = new Map(rows.map((r) => [r.id, r]))
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    parentName: r.parent_id ? (byId.get(r.parent_id)?.name ?? null) : null,
-  }))
-}
 
 interface ProductFormProps {
   mode: 'create' | 'edit'

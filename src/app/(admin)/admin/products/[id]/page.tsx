@@ -7,7 +7,8 @@ import { getServerClient } from '@/lib/supabase/server'
 import type { PageProps } from '@/lib/types'
 import type { Product, ProductImage, ProductVariant } from '@/types/db'
 
-import { ProductForm, toCategoryOptions } from '@/modules/catalog/components/product-form'
+import { ProductForm } from '@/modules/catalog/components/product-form'
+import { toCategoryOptions } from '@/modules/catalog/components/category-options'
 
 export const dynamic = 'force-dynamic'
 

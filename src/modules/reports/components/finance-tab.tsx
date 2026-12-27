@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+﻿import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MiniBarChart } from '@/components/ui/mini-chart'
 import { formatMoney } from '@/lib/money'
 import type { ExpenseCategoryRow, PnlResult } from '@/modules/reports/queries'
@@ -58,7 +58,7 @@ function FinanceTab({ pnl, expensesByCategory, from, to }: FinanceTabProps) {
         ) : (
           <MiniBarChart
             data={expensesByCategory.map((c) => ({ label: c.category, value: c.total }))}
-            formatValue={(v) => formatMoney(v)}
+            valueFormat="money"
             height={160}
           />
         )}
@@ -68,3 +68,4 @@ function FinanceTab({ pnl, expensesByCategory, from, to }: FinanceTabProps) {
 }
 
 export { FinanceTab }
+

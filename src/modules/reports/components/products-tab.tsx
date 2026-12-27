@@ -1,4 +1,4 @@
-import { Package } from 'lucide-react'
+﻿import { Package } from 'lucide-react'
 
 import { EmptyState } from '@/components/ui/empty-state'
 import { MiniBarChart } from '@/components/ui/mini-chart'
@@ -22,7 +22,7 @@ function ProductsTab({ topProducts }: ProductsTabProps) {
   }
 
   const chartData = topProducts.map((p) => ({
-    label: p.productName.length > 10 ? `${p.productName.slice(0, 9)}…` : p.productName,
+    label: p.productName.length > 10 ? `${p.productName.slice(0, 9)}â€¦` : p.productName,
     value: p.revenue,
   }))
 
@@ -30,7 +30,7 @@ function ProductsTab({ topProducts }: ProductsTabProps) {
     <div className="flex flex-col gap-6">
       <div className="rounded-lg border bg-card p-4">
         <p className="mb-3 text-[13px] font-medium text-foreground">Top products by revenue</p>
-        <MiniBarChart data={chartData} formatValue={(v) => formatMoney(v)} height={160} />
+        <MiniBarChart data={chartData} valueFormat="money" height={160} />
       </div>
 
       <div className="overflow-hidden rounded-md border">
@@ -58,3 +58,4 @@ function ProductsTab({ topProducts }: ProductsTabProps) {
 }
 
 export { ProductsTab }
+

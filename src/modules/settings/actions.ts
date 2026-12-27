@@ -49,6 +49,50 @@ export async function updateSettingsAction(input: {
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid input' }
   }
 
+  const deliveryKeys = new Set([
+    'delivery.steadfast_enabled',
+    'delivery.own_rider_enabled',
+    'delivery.default_method',
+  ])
+
+  const submittedDelivery = Object.fromEntries(
+    parsed.data.entries
+      .filter((entry) => deliveryKeys.has(entry.key))
+      .map((entry) => [entry.key, entry.value]),
+  )
+
+  if (Object.keys(submittedDelivery).length > 0) {
+    const steadfastEnabled =
+      submittedDelivery['delivery.steadfast_enabled'] ??
+      ctx.settings['delivery.steadfast_enabled'] ??
+      true
+
+    const ownRiderEnabled =
+      submittedDelivery['delivery.own_rider_enabled'] ??
+      ctx.settings['delivery.own_rider_enabled'] ??
+      true
+
+    const defaultMethod =
+      submittedDelivery['delivery.default_method'] ??
+      ctx.settings['delivery.default_method'] ??
+      'steadfast'
+
+    if (typeof steadfastEnabled !== 'boolean' || typeof ownRiderEnabled !== 'boolean') {
+      return { ok: false, error: 'Invalid delivery method configuration.' }
+    }
+
+    if (!steadfastEnabled && !ownRiderEnabled) {
+      return { ok: false, error: 'At least one delivery method must remain enabled.' }
+    }
+
+    if (
+      (defaultMethod === 'steadfast' && !steadfastEnabled) ||
+      (defaultMethod === 'rider' && !ownRiderEnabled)
+    ) {
+      return { ok: false, error: 'Default delivery method must be enabled.' }
+    }
+  }
+
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
   const rows: { org_id: string; key: string; value: unknown; updated_by: string; updated_at: string }[] = []

@@ -1,4 +1,4 @@
-import { BarChart3, Receipt, ShoppingCart } from 'lucide-react'
+﻿import { BarChart3, Receipt, ShoppingCart } from 'lucide-react'
 
 import { MiniBarChart } from '@/components/ui/mini-chart'
 import { StatCard } from '@/components/ui/stat-card'
@@ -27,7 +27,7 @@ function SalesTab({ salesByDay, ordersByStatus }: SalesTabProps) {
 
       <div className="rounded-lg border bg-card p-4">
         <p className="mb-3 text-[13px] font-medium text-foreground">Revenue by day</p>
-        <MiniBarChart data={chartData} formatValue={(v) => formatMoney(v)} height={160} />
+        <MiniBarChart data={chartData} valueFormat="money" height={160} />
       </div>
 
       <div className="flex flex-wrap gap-3">
@@ -43,3 +43,4 @@ function SalesTab({ salesByDay, ordersByStatus }: SalesTabProps) {
 }
 
 export { SalesTab }
+

@@ -3,7 +3,8 @@ import { requireOrg } from '@/lib/auth'
 import { requireModule } from '@/lib/modules'
 import { getServerClient } from '@/lib/supabase/server'
 
-import { ProductForm, toCategoryOptions } from '@/modules/catalog/components/product-form'
+import { ProductForm } from '@/modules/catalog/components/product-form'
+import { toCategoryOptions } from '@/modules/catalog/components/category-options'
 
 export const dynamic = 'force-dynamic'
 

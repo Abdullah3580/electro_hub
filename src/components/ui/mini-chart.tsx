@@ -3,11 +3,20 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { formatCompact, formatMoney } from "@/lib/money"
+
+type ValueFormat = "number" | "money" | "compact-money"
+
+function formatChartValue(value: number, format: ValueFormat): string {
+  if (format === "money") return formatMoney(value)
+  if (format === "compact-money") return formatCompact(value, { symbol: true })
+  return String(value)
+}
 
 interface MiniBarChartProps {
   data: { label: string; value: number }[]
   height?: number
-  formatValue?: (value: number) => string
+  valueFormat?: ValueFormat
   className?: string
 }
 
@@ -25,7 +34,7 @@ function roundedTopBarPath(
 function MiniBarChart({
   data,
   height = 120,
-  formatValue = (value) => String(value),
+  valueFormat = "number",
   className,
 }: MiniBarChartProps) {
   const max = Math.max(1, ...data.map((d) => d.value))
@@ -56,9 +65,7 @@ function MiniBarChart({
                 d={roundedTopBarPath(x, y, barWidth, barHeight, 2)}
                 className="fill-primary"
               >
-                <title>
-                  {d.label}: {formatValue(d.value)}
-                </title>
+                <title>{`${d.label}: ${formatChartValue(d.value, valueFormat)}`}</title>
               </path>
               <text
                 x={i * slot + slot / 2}
@@ -125,3 +132,4 @@ function Sparkline({
 }
 
 export { MiniBarChart, Sparkline }
+

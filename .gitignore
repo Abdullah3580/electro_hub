@@ -19,3 +19,10 @@ node_modules
 
 # supabase local state
 supabase/.temp
+
+# Playwright test output
+/playwright-report/
+/test-results/
+/playwright/.cache/
+
+electrohub.zip

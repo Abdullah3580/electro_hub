@@ -1,11 +1,25 @@
-'use client'
+﻿'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
 
-export function ProductGallery({ images, name }: { images: string[]; name: string }) {
+export function ProductGallery({
+  images,
+  name,
+  onImageChange,
+}: {
+  images: string[]
+  name: string
+  onImageChange?: (image: string | null) => void
+}) {
   const [active, setActive] = useState(0)
+
+  useEffect(() => {
+    setActive(0)
+    onImageChange?.(images[0] ?? null)
+  }, [images, onImageChange])
+
   const hasImages = images.length > 0
   const src = hasImages ? images[Math.min(active, images.length - 1)] : null
 
@@ -28,7 +42,10 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
             <button
               key={img + i}
               type="button"
-              onClick={() => setActive(i)}
+              onClick={() => {
+                setActive(i)
+                onImageChange?.(img)
+              }}
               aria-label={`Show image ${i + 1}`}
               className={cn(
                 'size-16 shrink-0 overflow-hidden rounded-md border transition-colors',

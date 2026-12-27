@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -27,17 +27,25 @@ export function ProductPurchasePanel({
   variants,
   image,
   lang = 'en',
+  selectedVariantId,
+  onVariantChange,
 }: {
   product: PurchaseProduct
   variants: ProductVariant[]
   image: string | null
   lang?: Lang
+  selectedVariantId?: string | null
+  onVariantChange?: (variantId: string | null) => void
 }) {
   const { add } = useCart()
-  const defaultVariant = useMemo(() => variants.find((v) => v.is_default) ?? variants[0] ?? null, [variants])
-  const [variantId, setVariantId] = useState<string | null>(defaultVariant?.id ?? null)
+  const defaultVariant = useMemo(
+    () => variants.find((v) => v.is_default) ?? variants[0] ?? null,
+    [variants],
+  )
+  const [localVariantId, setLocalVariantId] = useState<string | null>(defaultVariant?.id ?? null)
   const [qty, setQty] = useState(1)
 
+  const variantId = selectedVariantId === undefined ? localVariantId : selectedVariantId
   const selected = variants.find((v) => v.id === variantId) ?? null
   const price = selected ? selected.price : product.price
   const compareAt = selected ? selected.compare_at_price : product.compare_at_price
@@ -45,6 +53,14 @@ export function ProductPurchasePanel({
   const outOfStock = product.track_stock && stock <= 0 && !product.allow_backorder
   const maxQty = product.track_stock && !product.allow_backorder ? Math.max(stock, 1) : 999
   const hasDiscount = compareAt != null && compareAt > price
+
+  function handleVariantChange(nextVariantId: string) {
+    if (onVariantChange) {
+      onVariantChange(nextVariantId)
+    } else {
+      setLocalVariantId(nextVariantId)
+    }
+  }
 
   function handleAdd() {
     if (outOfStock) return
@@ -57,7 +73,7 @@ export function ProductPurchasePanel({
       image,
       qty,
     })
-    toast.success(lang === 'bn' ? 'কার্টে যোগ করা হয়েছে' : 'Added to cart')
+    toast.success(lang === 'bn' ? '\u0995\u09be\u09b0\u09cd\u099f\u09c7 \u09af\u09cb\u0997 \u0995\u09b0\u09be \u09b9\u09df\u09c7\u099b\u09c7' : 'Added to cart')
   }
 
   return (
@@ -82,7 +98,7 @@ export function ProductPurchasePanel({
                   key={v.id}
                   type="button"
                   disabled={variantOut}
-                  onClick={() => setVariantId(v.id)}
+                  onClick={() => handleVariantChange(v.id)}
                   className={cn(
                     'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
                     v.id === variantId
@@ -92,7 +108,7 @@ export function ProductPurchasePanel({
                   )}
                 >
                   {v.name}
-                  {variantOut ? ` · ${t('out_of_stock', lang)}` : ''}
+                  {variantOut ? `\u00B7 ${t('out_of_stock', lang)}` : ''}
                 </button>
               )
             })}
@@ -111,3 +127,4 @@ export function ProductPurchasePanel({
     </div>
   )
 }
+
