@@ -11,7 +11,7 @@ import type { ActionResult } from '@/lib/types'
 import type { Media } from '@/types/db'
 
 const MEDIA_BUCKET = 'media'
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024 // 20MB
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024 // 4MB: stays under Vercel's request body limit
 
 export interface UploadedMedia {
   id: string
@@ -34,7 +34,7 @@ export async function uploadMediaAction(formData: FormData): Promise<ActionResul
     return { ok: false, error: 'No file provided.' }
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    return { ok: false, error: 'File is larger than 20MB.' }
+    return { ok: false, error: 'File is larger than 4MB.' }
   }
 
   const folder = String(formData.get('folder') ?? '')

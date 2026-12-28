@@ -15,7 +15,7 @@ import { createOrgSchema, type CreateOrgInput } from './onboarding-schemas'
 
 /** doc_sequences seed rows (docs/architecture.md §3 / §9). */
 const DOC_SEQUENCES: { doc_type: string; prefix: string }[] = [
-  { doc_type: 'order', prefix: 'SCR-' },
+  { doc_type: 'order', prefix: 'EH-' },
   { doc_type: 'invoice', prefix: 'INV-' },
   { doc_type: 'delivery', prefix: 'DLV-' },
   { doc_type: 'return', prefix: 'RET-' },

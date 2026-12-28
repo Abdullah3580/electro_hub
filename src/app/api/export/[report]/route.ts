@@ -3,7 +3,7 @@
 
 import type { NextRequest } from 'next/server'
 
-import { requireOrg } from '@/lib/auth'
+import { requireOrg, requireRole } from '@/lib/auth'
 import { csvResponse, toCsv } from '@/lib/csv'
 import { requireModule } from '@/lib/modules'
 import { fromPaisa } from '@/lib/money'
@@ -27,13 +27,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const ctx = await requireOrg()
   requireModule(ctx.org, 'reports')
+  requireRole(ctx, 'manager')
 
   const { searchParams } = new URL(request.url)
   const range = resolveRange({
     from: searchParams.get('from') ?? undefined,
     to: searchParams.get('to') ?? undefined,
   })
-  const filename = `scarpar-${report}-${range.from}-${range.to}.csv`
+  const filename = `electrohub-${report}-${range.from}-${range.to}.csv`
 
   switch (report) {
     case 'sales': {

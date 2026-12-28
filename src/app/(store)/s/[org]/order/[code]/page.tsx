@@ -1,3 +1,4 @@
+import { hasOrderAccess } from '@/lib/order-access'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { CheckCircle2 } from 'lucide-react'
@@ -37,6 +38,7 @@ export default async function OrderConfirmationPage({ params }: PageProps<{ org:
   const { org: orgSlug, code } = await params
   const org = await getStoreOrg(orgSlug)
   if (!org) notFound()
+  if (!(await hasOrderAccess(org.id, code))) notFound()
 
   const settings = await getOrgSettings(org.id)
   const lang = settingStr(settings, 'localization.language') as Lang

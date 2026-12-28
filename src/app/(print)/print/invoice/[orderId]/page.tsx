@@ -49,6 +49,8 @@ export default async function InvoicePage({ params }: PageProps<{ orderId: strin
     .from('deliveries')
     .select('tracking_code')
     .eq('order_id', orderId)
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
 
   const trackCode = delivery?.tracking_code || order.order_no

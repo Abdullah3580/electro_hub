@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   reactStrictMode: true,
+  experimental: {
+    // Default is 1MB, which made media uploads above 1MB fail.
+    serverActions: { bodySizeLimit: "4.5mb" },
+  },
 };
 
 export default nextConfig;

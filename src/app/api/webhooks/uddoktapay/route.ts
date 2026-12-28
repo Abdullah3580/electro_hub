@@ -9,6 +9,9 @@
 // chokepoint allowed to flip `payments`.status -> 'verified' and update
 // orders.payment_status/advance_paid. Never write orders/payments directly
 // from a webhook handler.
+import { verifyByInvoice } from '@/lib/payments/uddoktapay'
+import { getAdminClient } from '@/lib/supabase/admin'
+import { verifyPayment } from '@/modules/orders/verify-payment'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
@@ -32,7 +35,27 @@ export async function POST(request: NextRequest) {
     }
 
     const payload = await request.json()
-    console.log('[webhooks/uddoktapay] verified payload', { orgId, payload })
+    const invoiceId = typeof payload?.invoice_id === 'string' ? payload.invoice_id : ''
+    if (!invoiceId) return NextResponse.json({ error: 'Missing invoice_id' }, { status: 400 })
+
+    // Trust only what the gateway's verify API says, never the webhook body.
+    const verified = await verifyByInvoice(settings, invoiceId)
+    if (verified.status !== 'COMPLETED') return NextResponse.json({ ok: true, status: verified.status })
+
+    const { data: payment } = await getAdminClient()
+      .from('payments')
+      .select('id, amount, status')
+      .eq('org_id', orgId)
+      .eq('method', 'uddoktapay')
+      .eq('provider_ref', invoiceId)
+      .maybeSingle()
+    if (!payment) return NextResponse.json({ error: 'Unknown invoice' }, { status: 404 })
+    if (payment.status !== 'pending') return NextResponse.json({ ok: true })
+    if (verified.amount < payment.amount) {
+      return NextResponse.json({ error: 'Amount mismatch' }, { status: 409 })
+    }
+    const result = await verifyPayment(orgId, payment.id as string, null)
+    if (!result.ok) throw new Error(result.error)
 
     // TODO: resolve the order from payload.metadata.order_no, find (or insert)
     // the matching `payments` row, then call verifyPaymentAction(paymentId) —

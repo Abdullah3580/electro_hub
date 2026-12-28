@@ -81,7 +81,7 @@ export function Sidebar({ org, orgs, nav, collapsed = false, onNavigate, onToggl
           </span>
         ) : (
           <span className="text-[15px] font-semibold tracking-tight text-sidebar-foreground">
-            Scarpar
+            ElectroHub
           </span>
         )}
       </div>

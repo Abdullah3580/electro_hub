@@ -27,7 +27,7 @@ import {
  */
 function safeNextPath(next: string | undefined): string | null {
   if (!next) return null
-  if (!next.startsWith('/') || next.startsWith('//')) return null
+  if (!next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return null
   if (next.includes('://')) return null
   return next
 }
@@ -155,6 +155,10 @@ export async function acceptInviteAction(token: string): Promise<ActionResult> {
     }
   }
 
+  if (invitation.email.toLowerCase() !== (user.email ?? '').toLowerCase()) {
+    return { ok: false, error: 'This invitation was sent to a different email address.' }
+  }
+
   const { data: orgRow, error: orgError } = await admin
     .from('orgs')
     .select('*')
@@ -167,9 +171,10 @@ export async function acceptInviteAction(token: string): Promise<ActionResult> {
   }
   const org = orgRow as Org
 
+  // ignoreDuplicates: accepting an invite must never overwrite an existing role.
   const { error: memberError } = await admin
     .from('org_members')
-    .upsert({ org_id: org.id, user_id: user.id, role: invitation.role }, { onConflict: 'org_id,user_id' })
+    .upsert({ org_id: org.id, user_id: user.id, role: invitation.role }, { onConflict: 'org_id,user_id', ignoreDuplicates: true })
 
   if (memberError) {
     return { ok: false, error: memberError.message }

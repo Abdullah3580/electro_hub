@@ -3,6 +3,7 @@
 // result on any error. Aggregation happens in JS over plain (non-embedded) Supabase queries —
 // kept deliberately simple/predictable over PostgREST nested-embed filtering/aliasing.
 
+import { dhakaDay } from '@/lib/day'
 import { addDays, eachDayOfInterval, format, isValid, parseISO, subDays } from 'date-fns'
 
 import { getServerClient } from '@/lib/supabase/server'
@@ -45,8 +46,8 @@ export function resolveRange(input?: { from?: string; to?: string }): DateRange 
  * org timezone is applied at display time only, never here.
  */
 function timestampBounds(range: DateRange): { gte: string; lt: string } {
-  const gte = `${range.from}T00:00:00.000Z`
-  const lt = `${format(addDays(parseISO(range.to), 1), 'yyyy-MM-dd')}T00:00:00.000Z`
+  const gte = `${range.from}T00:00:00.000+06:00`
+  const lt = `${format(addDays(parseISO(range.to), 1), 'yyyy-MM-dd')}T00:00:00.000+06:00`
   return { gte, lt }
 }
 
@@ -93,7 +94,7 @@ export async function salesByDay(
     const rows = (data ?? []) as Pick<Order, 'placed_at' | 'total' | 'status'>[]
     const byDate = new Map<string, { revenue: number; orders: number }>()
     for (const row of rows) {
-      const day = row.placed_at.slice(0, 10)
+      const day = dhakaDay(row.placed_at)
       const bucket = byDate.get(day) ?? { revenue: 0, orders: 0 }
       bucket.revenue += row.total
       bucket.orders += 1
@@ -558,7 +559,7 @@ export async function mushakSalesRegister(
     >[]
 
     return rows.map((o) => ({
-      date: o.placed_at.slice(0, 10),
+      date: dhakaDay(o.placed_at),
       invoiceNo: o.order_no,
       customer: o.customer_name,
       subtotal: o.subtotal,

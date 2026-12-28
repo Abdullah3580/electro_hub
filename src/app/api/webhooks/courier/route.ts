@@ -20,6 +20,12 @@ interface CourierWebhookBody {
 }
 
 export async function POST(request: NextRequest) {
+  // Fail closed: without a shared secret anyone could write delivery events.
+  const secret = process.env.COURIER_WEBHOOK_SECRET
+  if (!secret || request.headers.get('x-webhook-secret') !== secret) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   try {
     const body = (await request.json()) as CourierWebhookBody
     const trackingCode = body.tracking_code

@@ -103,39 +103,9 @@ export async function validateDiscountCode(
   return { ok: true, discountId: discount.id, amount, label }
 }
 
-/**
- * Increments discounts.used_count by 1. Callers (order-creation code in the
- * orders/storefront slices) MUST call this once, right after the order row
- * that redeemed the code is successfully inserted — never before, so a
- * failed/abandoned checkout doesn't burn a use.
- *
- * Read-then-write, not atomic: no DB increment function exists in the
- * migrations for this yet. Fine at v1 traffic; under heavy concurrent
- * redemptions of the same code this can under-count by a small margin. If
- * that ever matters, add a SECURITY DEFINER SQL function and swap the body
- * for an `.rpc()` call — this exported signature would not need to change.
- */
-export async function consumeDiscount(discountId: string): Promise<void> {
-  try {
-    const supabase = getAdminClient()
-    const { data, error } = await supabase
-      .from('discounts')
-      .select('used_count')
-      .eq('id', discountId)
-      .single()
-
-    if (error || !data) {
-      console.error('[consumeDiscount] discount not found', discountId, error)
-      return
-    }
-
-    const { error: updateError } = await supabase
-      .from('discounts')
-      .update({ used_count: (data as { used_count: number }).used_count + 1 })
-      .eq('id', discountId)
-
-    if (updateError) console.error('[consumeDiscount] update failed', discountId, updateError)
-  } catch (err) {
-    console.error('[consumeDiscount] threw', discountId, err)
-  }
+/** Atomically takes one use of a code; false when the limit is already reached. */
+export async function consumeDiscount(discountId: string): Promise<boolean> {
+  const { data, error } = await getAdminClient().rpc('consume_discount', { p_id: discountId })
+  if (error) console.error('[consumeDiscount]', discountId, error.message)
+  return data !== false
 }

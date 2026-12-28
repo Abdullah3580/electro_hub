@@ -1,5 +1,6 @@
 'use server'
 
+import { verifyPayment } from '@/modules/orders/verify-payment'
 import { revalidatePath } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -562,82 +563,12 @@ export async function verifyPaymentAction(paymentId: string): Promise<ActionResu
     const ctx = await requireOrg()
     requireRole(ctx, 'manager')
 
-    const admin = getAdminClient()
-
-    const { data: paymentData, error: paymentError } = await admin
-      .from('payments')
-      .select('*')
-      .eq('org_id', ctx.org.id)
-      .eq('id', paymentId)
-      .single()
-
-    if (paymentError || !paymentData) return { ok: false, error: 'Payment not found' }
-    const payment = paymentData as Payment
-    if (payment.status !== 'pending') return { ok: false, error: `Payment already ${payment.status}` }
-
-    const { data: orderData, error: orderError } = await admin
-      .from('orders')
-      .select('*')
-      .eq('org_id', ctx.org.id)
-      .eq('id', payment.order_id)
-      .single()
-
-    if (orderError || !orderData) return { ok: false, error: 'Order not found' }
-    const order = orderData as Order
-
-    const nowIso = new Date().toISOString()
-
-    const { error: updatePaymentError } = await admin
-      .from('payments')
-      .update({ status: 'verified', verified_by: ctx.user.id, verified_at: nowIso })
-      .eq('id', paymentId)
-
-    if (updatePaymentError) return { ok: false, error: updatePaymentError.message }
-
-    // Recompute from verified payments only — never from what the client sent.
-    const { data: verifiedRows } = await admin
-      .from('payments')
-      .select('kind, amount, status')
-      .eq('order_id', order.id)
-      .eq('status', 'verified')
-
-    const rows = (verifiedRows ?? []) as { kind: string; amount: number }[]
-    const verifiedAdvance = rows.filter((p) => p.kind === 'advance').reduce((s, p) => s + p.amount, 0)
-    const verifiedNonRefund = rows.filter((p) => p.kind !== 'refund').reduce((s, p) => s + p.amount, 0)
-
-    let paymentStatus: PaymentStatus = order.payment_status
-    if (verifiedNonRefund >= order.total) {
-      paymentStatus = 'paid'
-    } else if (verifiedAdvance > 0 && verifiedAdvance < order.total) {
-      paymentStatus = 'advance_paid'
-    }
-
-    const { error: updateOrderError } = await admin
-      .from('orders')
-      .update({ advance_paid: verifiedAdvance, payment_status: paymentStatus })
-      .eq('id', order.id)
-
-    if (updateOrderError) return { ok: false, error: updateOrderError.message }
-
-    await admin.from('order_events').insert({
-      org_id: ctx.org.id,
-      order_id: order.id,
-      type: 'payment',
-      message: `Payment verified: ${payment.kind} ${formatMoney(payment.amount)} via ${payment.method}`,
-      data: { paymentId, amount: payment.amount, kind: payment.kind },
-      actor_id: ctx.user.id,
-    })
-
+    const result = await verifyPayment(ctx.org.id, paymentId, ctx.user.id)
+    if (!result.ok) return result
     audit(ctx, 'payment.verify', 'payment', paymentId, { status: 'pending' }, { status: 'verified' })
 
-    await notify(ctx.org.id, 'payment_received', {
-      title: `Payment verified for ${order.order_no}`,
-      body: `${formatMoney(payment.amount)} via ${payment.method}`,
-      link: `/admin/orders/${order.id}`,
-    })
-
-    revalidatePath(`/admin/orders/${order.id}`)
-    return { ok: true, data: { orderId: order.id } }
+    revalidatePath(`/admin/orders/${result.orderId}`)
+    return { ok: true, data: { orderId: result.orderId } }
   } catch (err) {
     rethrowIfRedirect(err)
     return { ok: false, error: errMessage(err, 'Failed to verify payment') }
@@ -863,6 +794,24 @@ export async function createReturnAction(
       .maybeSingle()
     if (!order) return { ok: false, error: 'Order not found' }
 
+    // A return can never exceed what was ordered, counting earlier non-rejected returns.
+    const [{ data: ordered }, { data: earlier }] = await Promise.all([
+      admin.from('order_items').select('id, qty').eq('order_id', parsed.orderId).eq('org_id', ctx.org.id),
+      admin.from('returns').select('status, return_items(order_item_id, qty)').eq('order_id', parsed.orderId),
+    ])
+    const left = new Map((ordered ?? []).map((i) => [i.id as string, i.qty as number]))
+    for (const r of earlier ?? []) {
+      if (r.status === 'rejected') continue
+      for (const i of r.return_items as { order_item_id: string; qty: number }[]) {
+        left.set(i.order_item_id, (left.get(i.order_item_id) ?? 0) - i.qty)
+      }
+    }
+    for (const item of parsed.items) {
+      const remaining = (left.get(item.order_item_id) ?? 0) - item.qty
+      if (remaining < 0) return { ok: false, error: 'Return quantity is more than what was ordered' }
+      left.set(item.order_item_id, remaining)
+    }
+
     const { data: returnNo, error: rpcError } = await admin.rpc('next_doc_number', {
       p_org: ctx.org.id,
       p_doc_type: 'return',
@@ -927,6 +876,16 @@ export async function createReturnAction(
  *  a whole order's idempotence marker; a return is a partial-qty subset of an
  *  order's items and gets its own 'return'-type inventory_movements here). */
 async function restockReturnItems(admin: SupabaseClient, ctx: OrgContext, returnId: string): Promise<void> {
+  const { data: parent } = await admin.from('returns').select('order_id').eq('id', returnId).single()
+  const { data: restored } = await admin
+    .from('order_events')
+    .select('id')
+    .eq('order_id', parent?.order_id)
+    .eq('type', 'system')
+    .eq('message', 'inventory:restore')
+    .maybeSingle()
+  if (restored) return
+
   const { data: returnItems } = await admin
     .from('return_items')
     .select('order_item_id, qty')
@@ -960,25 +919,13 @@ async function restockReturnItems(admin: SupabaseClient, ctx: OrgContext, return
       actor_id: ctx.user.id,
     })
 
-    if (orderItem.variant_id) {
-      const { data: variant } = await admin
-        .from('product_variants')
-        .select('stock_qty')
-        .eq('org_id', ctx.org.id)
-        .eq('id', orderItem.variant_id)
-        .maybeSingle()
-      if (variant) {
-        await admin
-          .from('product_variants')
-          .update({ stock_qty: (variant.stock_qty ?? 0) + ri.qty })
-          .eq('id', orderItem.variant_id)
-      }
-    } else {
-      await admin
-        .from('products')
-        .update({ stock_qty: (product.stock_qty ?? 0) + ri.qty })
-        .eq('id', orderItem.product_id)
-    }
+    const { error: stockError } = await admin.rpc('adjust_stock', {
+      p_org: ctx.org.id,
+      p_product: orderItem.product_id,
+      p_variant: orderItem.variant_id ?? null,
+      p_delta: ri.qty,
+    })
+    if (stockError) throw new Error(`stock update failed: ${stockError.message}`)
   }
 }
 
@@ -1071,6 +1018,17 @@ export async function refundReturnAction(input: RefundReturnInput): Promise<Acti
 
     const refundAmountPaisa = toPaisa(parsed.refund_amount)
     if (refundAmountPaisa <= 0) return { ok: false, error: 'Refund amount must be greater than zero' }
+
+    const { data: paidRows } = await admin
+      .from('payments')
+      .select('kind, amount')
+      .eq('order_id', order.id)
+      .eq('status', 'verified')
+    const paid = (paidRows ?? []) as { kind: string; amount: number }[]
+    const refundable = paid.reduce((s, p) => s + (p.kind === 'refund' ? -p.amount : p.amount), 0)
+    if (refundAmountPaisa > refundable) {
+      return { ok: false, error: `Only ${formatMoney(Math.max(refundable, 0))} can be refunded on this order` }
+    }
 
     const nowIso = new Date().toISOString()
 

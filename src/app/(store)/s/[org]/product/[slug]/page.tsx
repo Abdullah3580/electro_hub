@@ -31,7 +31,10 @@ export default async function ProductPage({ params }: PageProps<{ org: string; s
   const supabase = getAnonClient()
   const { data: productRow } = await supabase
     .from('products')
-    .select('*')
+    // Explicit columns: cost_price is not readable by the public (migration 0005).
+    .select(
+      'id, org_id, name, slug, description, brand, category_id, status, price, compare_at_price, sku, barcode, hs_code, track_stock, stock_qty, low_stock_threshold, allow_backorder, weight_grams, tags, attributes, seo, is_featured, position, created_at, updated_at',
+    )
     .eq('org_id', org.id)
     .eq('slug', slug)
     .eq('status', 'active')

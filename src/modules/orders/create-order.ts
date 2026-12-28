@@ -124,26 +124,13 @@ async function writeInventoryMovements(
       actor_id: actorId ?? null,
     })
 
-    if (item.variant_id) {
-      const { data: variant } = await admin
-        .from('product_variants')
-        .select('stock_qty')
-        .eq('org_id', orgId)
-        .eq('id', item.variant_id)
-        .maybeSingle()
-
-      if (variant) {
-        await admin
-          .from('product_variants')
-          .update({ stock_qty: (variant.stock_qty ?? 0) + qtyDelta })
-          .eq('id', item.variant_id)
-      }
-    } else {
-      await admin
-        .from('products')
-        .update({ stock_qty: (product.stock_qty ?? 0) + qtyDelta })
-        .eq('id', item.product_id)
-    }
+    const { error: stockError } = await admin.rpc('adjust_stock', {
+      p_org: orgId,
+      p_product: item.product_id,
+      p_variant: item.variant_id ?? null,
+      p_delta: qtyDelta,
+    })
+    if (stockError) throw new Error(`stock update failed: ${stockError.message}`)
   }
 }
 
@@ -246,7 +233,7 @@ export async function createOrderCore(input: CreateOrderInput): Promise<CreateOr
   const { data: orderNo, error: orderNoError } = await admin.rpc('next_doc_number', {
     p_org: input.org_id,
     p_doc_type: 'order',
-    p_prefix: 'SCR-',
+    p_prefix: 'EH-',
   })
 
   if (orderNoError || !orderNo) {
@@ -308,6 +295,7 @@ export async function createOrderCore(input: CreateOrderInput): Promise<CreateOr
   const { error: itemsError } = await admin.from('order_items').insert(itemRows)
 
   if (itemsError) {
+    await admin.from('orders').delete().eq('id', order.id)
     throw new Error(`createOrderCore: failed to insert order items — ${itemsError.message}`)
   }
 
@@ -379,16 +367,49 @@ export async function applyOrderInventory(
 
   if (existingMarker) return // idempotent no-op — already applied
 
+  if (direction === 'restore') {
+    // Only put back stock that was actually taken out.
+    const { data: outMarker } = await admin
+      .from('order_events')
+      .select('id')
+      .eq('order_id', orderId)
+      .eq('type', 'system')
+      .eq('message', INVENTORY_OUT_MARKER)
+      .maybeSingle()
+    if (!outMarker) return
+  }
+
   const { data: items } = await admin
     .from('order_items')
     .select('product_id, variant_id, qty')
     .eq('order_id', orderId)
 
+  let toMove = (items ?? []) as InventoryItemRef[]
+  if (direction === 'restore') {
+    // Stock already put back by received returns must not be added twice.
+    const { data: returns } = await admin.from('returns').select('id').eq('order_id', orderId)
+    const { data: returned } = await admin
+      .from('inventory_movements')
+      .select('product_id, variant_id, qty_delta')
+      .in('reference', (returns ?? []).map((r) => r.id as string))
+    const back = new Map<string, number>()
+    for (const m of returned ?? []) {
+      const key = `${m.product_id}:${m.variant_id ?? ''}`
+      back.set(key, (back.get(key) ?? 0) + (m.qty_delta as number))
+    }
+    toMove = toMove.map((i) => {
+      const key = `${i.product_id}:${i.variant_id ?? ''}`
+      const used = Math.min(back.get(key) ?? 0, i.qty)
+      back.set(key, (back.get(key) ?? 0) - used)
+      return { ...i, qty: i.qty - used }
+    }).filter((i) => i.qty > 0)
+  }
+
   await writeInventoryMovements(
     admin,
     order.org_id,
     orderId,
-    (items ?? []) as InventoryItemRef[],
+    toMove,
     direction,
     actorId,
   )

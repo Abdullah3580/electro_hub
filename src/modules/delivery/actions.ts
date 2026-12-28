@@ -1,5 +1,6 @@
 'use server'
 
+import { applyOrderInventory } from '@/modules/orders/create-order'
 import { revalidatePath } from 'next/cache'
 import { unstable_rethrow } from 'next/navigation'
 
@@ -498,6 +499,7 @@ export async function markReturnedAction(input: MarkReturnedInput): Promise<Acti
     if (updateError) return { ok: false, error: updateError.message }
 
     await supabase.from('orders').update({ status: 'returned' }).eq('id', delivery.order.id)
+    await applyOrderInventory(delivery.order.id, 'restore', ctx.user.id)
 
     await supabase.from('delivery_events').insert({
       org_id: ctx.org.id,

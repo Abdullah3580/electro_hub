@@ -42,7 +42,7 @@ export default async function AuditPage({ searchParams }: PageProps<Record<strin
   if (sp.entity) query = query.eq('entity', sp.entity)
   if (sp.action) query = query.ilike('action', `%${sp.action}%`)
   if (sp.from) query = query.gte('created_at', sp.from)
-  if (sp.to) query = query.lte('created_at', `${sp.to}T23:59:59.999`)
+  if (sp.to) query = query.lte('created_at', `${sp.to}T23:59:59.999+06:00`)
 
   query = query
     .order('created_at', { ascending: false })

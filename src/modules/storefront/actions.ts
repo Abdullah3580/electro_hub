@@ -1,5 +1,9 @@
 'use server'
 
+import { allowRequest } from '@/lib/rate-limit'
+
+import { grantOrderAccess } from '@/lib/order-access'
+
 import { getAdminClient } from '@/lib/supabase/admin'
 import { getOrgSettings, settingBool, settingNum, settingStr } from '@/lib/settings'
 import { notify } from '@/lib/notify'
@@ -174,6 +178,14 @@ async function priceCartItems(
 
   const variantIds = [...new Set(items.map((i) => i.variantId).filter((v): v is string => Boolean(v)))]
   let variants = new Map<string, PricedVariantRow>()
+  // Products that have variants must be bought as a variant (otherwise the base price applies).
+  const { data: hasVariantRows } = await supabase
+    .from('product_variants')
+    .select('product_id')
+    .eq('org_id', orgId)
+    .in('product_id', productIds)
+  const needsVariant = new Set((hasVariantRows ?? []).map((v) => v.product_id as string))
+
   if (variantIds.length > 0) {
     const { data: variantRows, error: variantError } = await supabase
       .from('product_variants')
@@ -193,6 +205,9 @@ async function priceCartItems(
       return { ok: false, error: 'One of the items in your cart is no longer available.' }
     }
 
+    if (!item.variantId && needsVariant.has(item.productId)) {
+      return { ok: false, error: `Please choose an option for ${product.name}.` }
+    }
     const variant = item.variantId ? variants.get(item.variantId) : undefined
     if (item.variantId && (!variant || variant.product_id !== item.productId)) {
       return { ok: false, error: 'One of the items in your cart is no longer available.' }
@@ -292,6 +307,9 @@ export async function applyDiscountAction(input: ApplyDiscountInput): Promise<Ac
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid input' }
 
   try {
+    if (!(await allowRequest('discount', 30, 600))) {
+      return { ok: false, error: 'Too many attempts. Please try again in a few minutes.' }
+    }
     const org = await getStoreOrg(parsed.data.orgSlug)
     if (!org) return { ok: false, error: 'Store not found' }
 
@@ -336,6 +354,9 @@ export async function placeOrderAction(input: PlaceOrderInput): Promise<ActionRe
   const data = parsed.data
 
   try {
+    if (!(await allowRequest('order', 10, 600))) {
+      return { ok: false, error: 'Too many attempts. Please try again in a few minutes.' }
+    }
     const org = await getStoreOrg(data.orgSlug)
     if (!org) return { ok: false, error: 'Store not found' }
 
@@ -347,8 +368,12 @@ export async function placeOrderAction(input: PlaceOrderInput): Promise<ActionRe
     if (!priced.data) return { ok: false, error: 'Could not price your cart.' }
     const { lines, subtotal, productIds, categoryIds } = priced.data
 
+    const wanted = new Map<string, number>()
     for (const line of lines) {
-      if (line.trackStock && !line.allowBackorder && line.qty > Math.max(line.stockQty, 0)) {
+      const key = `${line.productId}:${line.variantId ?? ''}`
+      const qty = (wanted.get(key) ?? 0) + line.qty
+      wanted.set(key, qty)
+      if (line.trackStock && !line.allowBackorder && qty > Math.max(line.stockQty, 0)) {
         return { ok: false, error: `${line.name} only has ${Math.max(line.stockQty, 0)} left in stock.` }
       }
     }
@@ -439,6 +464,11 @@ export async function placeOrderAction(input: PlaceOrderInput): Promise<ActionRe
     }
 
     // 6. create the order — shared core owned by the orders slice ------------------------------
+    // Reserve the use first so parallel checkouts cannot exceed max_uses.
+    if (discountId && !(await consumeDiscount(discountId))) {
+      return { ok: false, error: 'This discount code has reached its usage limit.' }
+    }
+
     const result = await createOrderCore({
       org_id: org.id,
       channel: 'storefront',
@@ -484,14 +514,13 @@ export async function placeOrderAction(input: PlaceOrderInput): Promise<ActionRe
         provider_ref: paymentRow.trxId,
         sender_number: paymentRow.senderNumber,
       })
-      if (paymentError) console.error('[storefront:placeOrderAction] payment row insert failed', paymentError)
-    }
-
-    if (discountId) {
-      try {
-        await consumeDiscount(discountId)
-      } catch (err) {
-        console.error('[storefront:placeOrderAction] consumeDiscount failed', err)
+      if (paymentError) {
+        console.error('[storefront:placeOrderAction] payment row insert failed', paymentError)
+        // Do not lose the customer's transaction ID silently: keep it on the order.
+        await supabase
+          .from('orders')
+          .update({ note_internal: `Payment not recorded. ${paymentRow.method} trxId ${paymentRow.trxId}, sender ${paymentRow.senderNumber}` })
+          .eq('id', result.orderId)
       }
     }
 
@@ -500,6 +529,8 @@ export async function placeOrderAction(input: PlaceOrderInput): Promise<ActionRe
       body: `${data.contact.name} — ${formatMoney(result.total)}`,
       link: `/admin/orders/${result.orderId}`,
     })
+
+    await grantOrderAccess(org.id, result.orderNo)
 
     return { ok: true, data: { orderNo: result.orderNo } }
   } catch (err) {
@@ -518,6 +549,9 @@ export async function createReviewAction(input: ReviewInput): Promise<ActionResu
   const data = parsed.data
 
   try {
+    if (!(await allowRequest('review', 5, 600))) {
+      return { ok: false, error: 'Too many attempts. Please try again in a few minutes.' }
+    }
     const org = await getStoreOrg(data.orgSlug)
     if (!org) return { ok: false, error: 'Store not found' }
 
@@ -565,6 +599,9 @@ export async function inquiryAction(input: InquiryInput): Promise<ActionResult<{
   const data = parsed.data
 
   try {
+    if (!(await allowRequest('inquiry', 5, 600))) {
+      return { ok: false, error: 'Too many attempts. Please try again in a few minutes.' }
+    }
     const org = await getStoreOrg(data.orgSlug)
     if (!org) return { ok: false, error: 'Store not found' }
     if (!data.phone && !data.email) {

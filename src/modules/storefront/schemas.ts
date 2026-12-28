@@ -55,7 +55,7 @@ export type QuoteDeliveryInput = z.infer<typeof quoteDeliverySchema>
 export const applyDiscountSchema = z.object({
   orgSlug: z.string().min(1),
   code: z.string().trim().min(1, 'Enter a discount code').max(64),
-  items: z.array(cartItemInputSchema).min(1),
+  items: z.array(cartItemInputSchema).min(1).max(50),
 })
 export type ApplyDiscountInput = z.infer<typeof applyDiscountSchema>
 
@@ -65,7 +65,7 @@ export const placeOrderSchema = z.object({
   orgSlug: z.string().min(1),
   contact: contactSchema,
   address: addressSchema,
-  items: z.array(cartItemInputSchema).min(1, 'Your cart is empty'),
+  items: z.array(cartItemInputSchema).min(1, 'Your cart is empty').max(50),
   discountCode: optionalTrimmed(64),
   paymentMethod: paymentMethodSchema,
   /** Only used when paymentMethod === 'cod' and an advance is required. */

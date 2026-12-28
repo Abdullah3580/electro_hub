@@ -7,7 +7,9 @@ export interface CsvColumn {
 
 function escapeCsvValue(value: unknown): string {
   if (value === null || value === undefined) return ''
-  const str = value instanceof Date ? value.toISOString() : String(value)
+  let str = value instanceof Date ? value.toISOString() : String(value)
+  // Stop spreadsheet apps from running customer-supplied text as a formula.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str)) str = `'${str}`
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`
   }

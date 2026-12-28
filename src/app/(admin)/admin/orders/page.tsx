@@ -64,7 +64,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   if (safeQ) query = query.or(`order_no.ilike.%${safeQ}%,customer_phone.ilike.%${safeQ}%`)
 
   if (from) query = query.gte('placed_at', from)
-  if (to) query = query.lte('placed_at', `${to}T23:59:59`)
+  if (to) query = query.lte('placed_at', `${to}T23:59:59+06:00`)
 
   const { data } = await query
   const rows = (data ?? []) as unknown as OrderListRow[]
