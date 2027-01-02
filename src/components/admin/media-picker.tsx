@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
+import { toast } from 'sonner'
 
 import { cn } from '@/lib/utils'
 import { mediaUrl } from '@/lib/media-url'
@@ -57,16 +58,29 @@ function MediaPicker({ value, onChange, label }: MediaPickerProps) {
     const file = event.target.files?.[0]
     if (!file) return
 
+    const input = event.target
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error('File is larger than 4MB.')
+      input.value = ''
+      return
+    }
+
     setUploading(true)
     const formData = new FormData()
     formData.append('file', file)
-    const result = await uploadMediaAction(formData)
-    setUploading(false)
-    if (event.target) event.target.value = ''
-
-    if (result.ok && result.data) {
-      onChange({ id: result.data.id, path: result.data.path })
-      setOpen(false)
+    try {
+      const result = await uploadMediaAction(formData)
+      if (result.ok && result.data) {
+        onChange({ id: result.data.id, path: result.data.path })
+        setOpen(false)
+      } else if (!result.ok) {
+        toast.error(result.error)
+      }
+    } catch {
+      toast.error('Upload failed. Please try again.')
+    } finally {
+      setUploading(false)
+      input.value = ''
     }
   }
 

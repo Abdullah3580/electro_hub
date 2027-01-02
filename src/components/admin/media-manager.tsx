@@ -57,10 +57,19 @@ function MediaManager({ initialItems }: MediaManagerProps) {
     setUploading(true)
     let failures = 0
     for (const file of files) {
+      // Bigger requests are rejected before reaching the server, so check here.
+      if (file.size > 4 * 1024 * 1024) {
+        toast.error(`${file.name} is larger than 4MB.`)
+        continue
+      }
       const formData = new FormData()
       formData.append('file', file)
-      const result = await uploadMediaAction(formData)
-      if (!result.ok) failures += 1
+      try {
+        const result = await uploadMediaAction(formData)
+        if (!result.ok) failures += 1
+      } catch {
+        failures += 1
+      }
     }
     setUploading(false)
     if (event.target) event.target.value = ''
